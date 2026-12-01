@@ -27,7 +27,6 @@ import java.io.File;
 import java.io.IOException;
 import java.util.Date;
 
-import static org.hamcrest.CoreMatchers.endsWith;
 import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.CoreMatchers.startsWith;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -281,9 +280,7 @@ public class PackageRepositoryPollerTest {
     }
 
     private void assertPackageLocationData(String expectedLocation, PackageRevisionMessage pkg) {
-        // RHEL 7 gives the full path while RHEL 8 gives the relative path. This assertion
-        // should cover both cases.
-        assertThat("file://" + sampleRepoDirectory.getAbsolutePath() + expectedLocation, endsWith(pkg.getDataFor("LOCATION")));
+        assertEquals("file://" + sampleRepoDirectory.getAbsolutePath() + expectedLocation, pkg.getDataFor("LOCATION"));
     }
 
     private void assertPackageRevisionMessageEquivalent(PackageRevisionMessage expected, PackageRevisionMessage actual) {

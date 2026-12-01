@@ -45,20 +45,18 @@ public class RepoQueryCommandTest {
         String repourl = "http://repourl";
         String spec = "pkg-spec";
         String repoFromPath = repoid + "," + repourl;
-        String[] expectedCommand = repoQueryCommand(repoid, spec, repoFromPath);
 
-        ArrayList<String> stdOut = new ArrayList<>();
-        long time = 5;
-        stdOut.add(repoQueryOutput(time, "packager", "http://location", "http://jenkins.job"));
-        when(processRunner.execute(expectedCommand, envMapWithDefaultValues(repoid))).thenReturn(new ProcessOutput(0, stdOut, new ArrayList<>()));
+        stubRepoQuery(processRunner, repoid, locationCommand(repoid, spec, repoFromPath), "http://repourl/location.rpm");
+        stubRepoQuery(processRunner, repoid, detailsCommand(repoid, spec, repoFromPath), repoQueryOutput(5, "packager", "http://jenkins.job"));
         PackageRevisionMessage packageRevision = new RepoQueryCommand(processRunner, new RepoQueryParams(repoid, new RepoUrl(repourl, null, null), spec)).execute();
 
         assertEquals("name-version-release.arch", packageRevision.getRevision());
         assertEquals(new Date(5000), packageRevision.getTimestamp());
         assertEquals("packager", packageRevision.getUser());
-        assertEquals("http://location", packageRevision.getData().get(Constants.PACKAGE_LOCATION));
+        assertEquals("http://repourl/location.rpm", packageRevision.getData().get(Constants.PACKAGE_LOCATION));
         assertEquals("http://jenkins.job", packageRevision.getTrackbackUrl());
-        verify(processRunner).execute(expectedCommand, envMapWithDefaultValues(repoid));
+        verify(processRunner).execute(locationCommand(repoid, spec, repoFromPath), envMapWithDefaultValues(repoid));
+        verify(processRunner).execute(detailsCommand(repoid, spec, repoFromPath), envMapWithDefaultValues(repoid));
     }
 
     @Test
@@ -68,22 +66,18 @@ public class RepoQueryCommandTest {
         String repourl = "http://repourl";
         String spec = "pkg-spec";
         String repoFromPath = repoid + "," + repourl;
-        String[] expectedCommand = repoQueryCommand(repoid, spec, repoFromPath);
 
-        ArrayList<String> stdOut = new ArrayList<>();
-        long time = 5;
-        stdOut.add(repoQueryOutput(time, "None", "NONE", "NOne"));
-
-        when(processRunner.execute(expectedCommand, envMapWithDefaultValues(repoid))).thenReturn(new ProcessOutput(0, stdOut, new ArrayList<>()));
+        stubRepoQuery(processRunner, repoid, locationCommand(repoid, spec, repoFromPath), "http://repourl/location.rpm");
+        stubRepoQuery(processRunner, repoid, detailsCommand(repoid, spec, repoFromPath), repoQueryOutput(5, "None", "NOne"));
         PackageRevisionMessage packageRevision = new RepoQueryCommand(processRunner, new RepoQueryParams(repoid, new RepoUrl(repourl, null, null), spec)).execute();
 
         assertEquals("name-version-release.arch", packageRevision.getRevision());
         assertEquals(new Date(5000), packageRevision.getTimestamp());
         assertNull(packageRevision.getUser());
-        assertNull(packageRevision.getData().get(Constants.PACKAGE_LOCATION));
         assertNull(packageRevision.getTrackbackUrl());
         assertNull(packageRevision.getRevisionComment());
-        verify(processRunner).execute(expectedCommand, envMapWithDefaultValues(repoid));
+        verify(processRunner).execute(locationCommand(repoid, spec, repoFromPath), envMapWithDefaultValues(repoid));
+        verify(processRunner).execute(detailsCommand(repoid, spec, repoFromPath), envMapWithDefaultValues(repoid));
     }
 
     @Test
@@ -101,42 +95,59 @@ public class RepoQueryCommandTest {
     }
 
     @Test
+    public void shouldThrowExceptionIfDetailsQueryFails() {
+        ProcessRunner processRunner = mock(ProcessRunner.class);
+        String repoFromPath = "repoid,http://url";
+        stubRepoQuery(processRunner, "repoid", locationCommand("repoid", "spec", repoFromPath), "http://url/location.rpm");
+        when(processRunner.execute(detailsCommand("repoid", "spec", repoFromPath), envMapWithDefaultValues("repoid"))).thenReturn(new ProcessOutput(1, null, new ArrayList<>(List.of("err msg"))));
+        try {
+            new RepoQueryCommand(processRunner, new RepoQueryParams("repoid", new RepoUrl("http://url", null, null), "spec")).execute();
+            fail("expected exception");
+        } catch (Exception e) {
+            assertEquals("Error while querying repository with path 'http://url' and package spec 'spec'. Error Message: err msg", e.getMessage());
+        }
+    }
+
+    @Test
     public void shouldRunRepoQueryWithUserCredentialsIfProvided() {
         ProcessRunner processRunner = mock(ProcessRunner.class);
         String repoid = "repoid";
         String repourl = "http://repohost:1111/some/path";
         String spec = "pkg-spec";
         String repoFromPath = "repoid,http://username:%214321abcd@repohost:1111/some/path";
-        String[] expectedCommand = repoQueryCommand(repoid, spec, repoFromPath);
 
-        ArrayList<String> stdOut = new ArrayList<>();
-        long time = 5;
-        stdOut.add(repoQueryOutput(time, "packager", "http://location", "http://jenkins.job"));
-        when(processRunner.execute(expectedCommand, envMapWithDefaultValues(repoid))).thenReturn(new ProcessOutput(0, stdOut, new ArrayList<>()));
+        stubRepoQuery(processRunner, repoid, locationCommand(repoid, spec, repoFromPath), "http://username:%214321abcd@repohost:1111/some/path/location.rpm");
+        stubRepoQuery(processRunner, repoid, detailsCommand(repoid, spec, repoFromPath), repoQueryOutput(5, "packager", "http://jenkins.job"));
         RepoQueryParams params = new RepoQueryParams(repoid, new RepoUrl(repourl, "username", "!4321abcd"), spec);
         PackageRevisionMessage packageRevision = new RepoQueryCommand(processRunner, params).execute();
         assertNotNull(packageRevision);
-        verify(processRunner).execute(expectedCommand, envMapWithDefaultValues(repoid));
+        verify(processRunner).execute(locationCommand(repoid, spec, repoFromPath), envMapWithDefaultValues(repoid));
+        verify(processRunner).execute(detailsCommand(repoid, spec, repoFromPath), envMapWithDefaultValues(repoid));
     }
 
     @Test
-    public void shouldIncludeCredentialsWhenProvidedInTheDownloadLocation() {
+    public void shouldNotIncludeCredentialsInTheDownloadLocation() {
         ProcessRunner processRunner = mock(ProcessRunner.class);
         String repoid = "repoid";
         String repourl = "http://repohost:1111/some/path";
         String spec = "pkg-spec";
         String repoFromPath = "repoid,http://username:%214321abcd@repohost:1111/some/path";
-        String[] expectedCommand = repoQueryCommand(repoid, spec, repoFromPath);
 
-        ArrayList<String> stdOut = new ArrayList<>();
-        long time = 5;
-        stdOut.add(repoQueryOutput(time, "packager", "http://foo.com/bar", "http://jenkins.job"));
-
-        when(processRunner.execute(expectedCommand, envMapWithDefaultValues(repoid))).thenReturn(new ProcessOutput(0, stdOut, new ArrayList<>()));
+        stubRepoQuery(processRunner, repoid, locationCommand(repoid, spec, repoFromPath), "http://username:%214321abcd@repohost:1111/some/path/getPackage/pkg.rpm");
+        stubRepoQuery(processRunner, repoid, detailsCommand(repoid, spec, repoFromPath), repoQueryOutput(5, "packager", "http://jenkins.job"));
         RepoQueryParams params = new RepoQueryParams(repoid, new RepoUrl(repourl, "username", "!4321abcd"), spec);
         PackageRevisionMessage packageRevision = new RepoQueryCommand(processRunner, params).execute();
-        assertEquals("http://foo.com/bar", packageRevision.getData().get(Constants.PACKAGE_LOCATION));
-        verify(processRunner).execute(expectedCommand, envMapWithDefaultValues(repoid));
+        assertEquals("http://repohost:1111/some/path/getPackage/pkg.rpm", packageRevision.getData().get(Constants.PACKAGE_LOCATION));
+        verify(processRunner).execute(locationCommand(repoid, spec, repoFromPath), envMapWithDefaultValues(repoid));
+        verify(processRunner).execute(detailsCommand(repoid, spec, repoFromPath), envMapWithDefaultValues(repoid));
+    }
+
+    @Test
+    public void shouldRemoveOnlyCredentialsFromLocation() {
+        assertEquals("https://host/path/a.rpm", RepoQueryCommand.withoutCredentials("https://user:p%40ss@host/path/a.rpm"));
+        assertEquals("https://host:8443/path/a.rpm", RepoQueryCommand.withoutCredentials("https://user@host:8443/path/a.rpm"));
+        assertEquals("https://host/user:pass@/a.rpm", RepoQueryCommand.withoutCredentials("https://host/user:pass@/a.rpm"));
+        assertEquals("file:///repo/a.rpm", RepoQueryCommand.withoutCredentials("file:///repo/a.rpm"));
     }
 
     @Test
@@ -146,24 +157,19 @@ public class RepoQueryCommandTest {
         String repourl = "http://repohost:1111/some/path";
         String spec = "go-agent";
         String repoFromPath = "repoid,http://username:%214321abcd@repohost:1111/some/path";
-        String[] expectedCommand = repoQueryCommand(repoid, spec, repoFromPath);
 
-        ArrayList<String> stdOut = new ArrayList<>();
-        long time = 5;
-
-        stdOut.add("getPackage/go-agent-13.1.0-13422.noarch.rpm" + DELIMITER + "go-agent" + DELIMITER + "13.1.0" + DELIMITER + "13422" + DELIMITER + "noarch" + DELIMITER + time + DELIMITER + "packager" + DELIMITER + "http://foo.com/bar"
-                + DELIMITER + "trackback" + DELIMITER + "revision Comment");
-        stdOut.add("getPackage/go-agent-13.1.0-13422.x86_64.rpm" + DELIMITER + "go-agent" + DELIMITER + "13.1.0" + DELIMITER + "13422" + DELIMITER + "x86_64" + DELIMITER + time + DELIMITER + "packager" +
-                DELIMITER + "http://foo.com/bar" + DELIMITER + "trackback" + DELIMITER + "revision Comment");
-        when(processRunner.execute(expectedCommand, envMapWithDefaultValues(repoid))).thenReturn(new ProcessOutput(0, stdOut, new ArrayList<>()));
+        stubRepoQuery(processRunner, repoid, locationCommand(repoid, spec, repoFromPath),
+                "http://repohost:1111/some/path/getPackage/go-agent-13.1.0-13422.noarch.rpm",
+                "http://repohost:1111/some/path/getPackage/go-agent-13.1.0-13422.x86_64.rpm");
         RepoQueryParams params = new RepoQueryParams(repoid, new RepoUrl(repourl, "username", "!4321abcd"), spec);
         try {
             new RepoQueryCommand(processRunner, params).execute();
             fail("expected failure");
-        } catch (Exception e) {
-            assertTrue(e.getMessage().contains("Given Package Spec (go-agent) resolves to more than one file on the repository: go-agent-13.1.0-13422.noarch.rpm, go-agent-13.1.0-13422.x86_64.rpm"));
-            verify(processRunner).execute(expectedCommand, envMapWithDefaultValues(repoid));
+        } catch (MultiplePackageException e) {
+            assertEquals("Given Package Spec (go-agent) resolves to more than one file on the repository: go-agent-13.1.0-13422.noarch.rpm, go-agent-13.1.0-13422.x86_64.rpm", e.getMessage());
         }
+        verify(processRunner).execute(locationCommand(repoid, spec, repoFromPath), envMapWithDefaultValues(repoid));
+        verifyNoMoreInteractions(processRunner);
     }
 
     @Test
@@ -187,18 +193,21 @@ public class RepoQueryCommandTest {
         }
     }
 
-    private String repoQueryOutput(long time, String packager, String location, String trackbackUrl) {
-        return "relativepath" + DELIMITER + "name" + DELIMITER + "version" + DELIMITER + "release" + DELIMITER + "arch" + DELIMITER + time + DELIMITER + packager + DELIMITER + location + DELIMITER + trackbackUrl;
+    private void stubRepoQuery(ProcessRunner processRunner, String repoid, String[] command, String... stdOut) {
+        when(processRunner.execute(command, envMapWithDefaultValues(repoid))).thenReturn(new ProcessOutput(0, new ArrayList<>(List.of(stdOut)), new ArrayList<>()));
     }
 
-    private String[] repoQueryCommand(String repoid, String spec, String repoFromPath) {
-        return new String[]{"repoquery",
-                "--repofrompath=" + repoFromPath,
-                "--repoid=" + repoid,
-                "-q",
-                spec,
-                "--qf",
-                "%{RELATIVEPATH}" + DELIMITER + "%{NAME}" + DELIMITER + "%{VERSION}" + DELIMITER + "%{RELEASE}" + DELIMITER + "%{ARCH}" + DELIMITER + "%{BUILDTIME}" + DELIMITER + "%{PACKAGER}" + DELIMITER + "%{LOCATION}" + DELIMITER + "%{URL}"};
+    private String repoQueryOutput(long time, String packager, String trackbackUrl) {
+        return "name" + DELIMITER + "version" + DELIMITER + "release" + DELIMITER + "arch" + DELIMITER + time + DELIMITER + packager + DELIMITER + trackbackUrl;
+    }
+
+    private String[] locationCommand(String repoid, String spec, String repoFromPath) {
+        return new String[]{"repoquery", "--repofrompath=" + repoFromPath, "--repoid=" + repoid, "-q", spec, "--location"};
+    }
+
+    private String[] detailsCommand(String repoid, String spec, String repoFromPath) {
+        return new String[]{"repoquery", "--repofrompath=" + repoFromPath, "--repoid=" + repoid, "-q", spec, "--qf",
+                "%{name}" + DELIMITER + "%{version}" + DELIMITER + "%{release}" + DELIMITER + "%{arch}" + DELIMITER + "%{buildtime}" + DELIMITER + "%{packager}" + DELIMITER + "%{url}"};
     }
 
     private Map<String, String> envMapWithDefaultValues(String repoid) {

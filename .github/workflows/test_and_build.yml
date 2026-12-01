@@ -12,9 +12,16 @@ on:
 
 jobs:
   test:
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - eclipse-temurin:21-ubi9-minimal  # dnf 4.14
+          - eclipse-temurin:25-ubi10-minimal # dnf 4.20
+    name: test (${{ matrix.image }})
     runs-on: ubuntu-latest
     container:
-        image: eclipse-temurin:21-ubi9-minimal
+        image: ${{ matrix.image }}
         options: >-
           --name jdk-container
           -v ${{ github.workspace }}:/work
