@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-rootProject.name = 'yum-repo-exec-poller'
-include ':plugin-common'
-include ':gocd-yum-repo-plugin'
+// Matches the name of the previously released plugin jars (gocd-yum-repo-plugin-<version>.jar)
+rootProject.name = 'gocd-yum-repo-plugin'
 
