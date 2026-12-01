@@ -27,6 +27,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - name: Allow git to read the repository owned by the runner user
+        run: git config --global --add safe.directory /work
       - name: Test with Gradle
         run: ./gradlew assemble check
         working-directory: /work
