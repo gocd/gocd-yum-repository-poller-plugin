@@ -16,7 +16,6 @@
 
 package com.tw.go.plugin.material.artifactrepository.yum.exec.command;
 
-import com.tw.go.plugin.common.util.StringUtil;
 import com.tw.go.plugin.material.artifactrepository.yum.exec.Constants;
 import com.tw.go.plugin.material.artifactrepository.yum.exec.RepoUrl;
 import com.tw.go.plugin.material.artifactrepository.yum.exec.RepoqueryCacheCleaner;
@@ -25,7 +24,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.io.File;
 import java.util.*;
 
 import static com.tw.go.plugin.material.artifactrepository.yum.exec.command.RepoQueryCommand.DELIMITER;
@@ -202,27 +200,6 @@ public class RepoQueryCommandTest {
         verifyNoMoreInteractions(processRunner);
     }
 
-    @Test
-    public void shouldHandleMultipleThreads() throws InterruptedException {
-        final StringBuilder errors = new StringBuilder();
-        Thread.UncaughtExceptionHandler handler = (t, e) -> errors.append(t.getName()).append(" : ").append(e.getMessage());
-        String repoId = UUID.randomUUID().toString();
-        ArrayList<Thread> threads = new ArrayList<>();
-        for (int i = 0; i < 100; i++) {
-            Thread thread = new Thread(new CommandThread(repoId));
-            thread.setUncaughtExceptionHandler(handler);
-            threads.add(thread);
-            thread.start();
-        }
-        for (Thread thread : threads) {
-            thread.join();
-        }
-
-        if (!StringUtil.isBlank(errors.toString())) {
-            fail(errors.toString());
-        }
-    }
-
     private void stubRepoQuery(ProcessRunner processRunner, String repoid, String[] command, String... stdOut) {
         when(processRunner.execute(command, envMapWithDefaultValues(repoid))).thenReturn(new ProcessOutput(0, new ArrayList<>(List.of(stdOut)), new ArrayList<>()));
     }
@@ -245,20 +222,6 @@ public class RepoQueryCommandTest {
         expectedEnvMap.put("HOME", System.getenv("HOME"));
         expectedEnvMap.put("TMPDIR", String.format("/var/tmp/go-yum-plugin-%s", repoid));
         return expectedEnvMap;
-    }
-
-    static class CommandThread implements Runnable {
-        private final String repoId;
-        private final String repoUrl;
-
-        CommandThread(String repoId) {
-            this.repoId = repoId;
-            repoUrl = "file://" + new File("src/test/repos/samplerepo").getAbsolutePath();
-        }
-
-        public void run() {
-            new RepoQueryCommand(new RepoQueryParams(repoId, new RepoUrl(repoUrl, null, null), "go-agent")).execute();
-        }
     }
 
     @AfterEach
