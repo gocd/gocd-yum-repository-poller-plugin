@@ -27,7 +27,9 @@ public class FileBasedConnectionChecker implements ConnectionChecker {
         }
         try {
             URL url = new URL(givenUrl);
-            if (!new File(url.getPath()).exists()) {
+            // An empty path (e.g. "file://foo" where "foo" is parsed as the host) is never valid. Check explicitly
+            // since Java 25+ treats new File("") as the current directory, which exists.
+            if (url.getPath().isEmpty() || !new File(url.getPath()).exists()) {
                 throw new RuntimeException("Invalid file path.");
             }
         } catch (MalformedURLException e) {
